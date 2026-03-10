@@ -4,30 +4,44 @@
 from mutagen.mp4 import MP4, MP4Cover, error
 import requests
 from pathlib import Path
+import spotipy
+from spipper import sp, validate_name
+from pathvalidate import sanitize_filepath
 
-def id_track(file, track):
+def get_genre(artist_id):
 
-    path = Path(file)
+    result = sp.artist(artist_id)
+    return result['genres'][0] if result['genres'] else "No Genre"
 
-    while not path.exists():
+def id_track(file, track, idx, length):
 
-        print("WARN: File not created before ID3 attempt. This should be resolve in the second pass.")
-        return
-
-
-    song = MP4(file)
-
-    song["\xa9nam"] = [track['name']]
-    song["\xa9alb"] = [track['album']['name']]
-    song['\xa9ART'] = [track['artists'][0]['name']]
-
-    response = requests.get(track['album']['images'][0]['url'])
-
-    if response.status_code == 200:
-        song['covr'] = [MP4Cover(response.content, MP4Cover.FORMAT_JPEG)]
-    
     try:
-        song.save()
-        print("ID3 Data Saved!")
+        path = Path(file)
+
+        if not path.exists():
+
+            print("WARN: The ID3 data did not save.")
+            return
+
+
+        song = MP4(file)
+
+        track_id = track['id']
+
+        song["\xa9nam"] = [track['name']]
+        song["\xa9alb"] = [track['album']['name']]
+        song['\xa9ART'] = [track['artists'][0]['name']]
+        song['trkn']    = [(idx, length)]
+        song['\xa9gen'] = [get_genre(track['artists'][0]['id'])]
+        if track_id:
+            song["\xa9cmt"] = [track_id]
+
+        response = requests.get(track['album']['images'][0]['url'])
+
+        if response.status_code == 200:
+            song['covr'] = [MP4Cover(response.content, MP4Cover.FORMAT_JPEG)]
+            song.save()
+            print("ID3 Data Saved!")
+
     except error as e:
         print("Failed to bake ID3 data. ", str(e))
